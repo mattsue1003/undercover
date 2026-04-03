@@ -1,0 +1,515 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+    <title>社區大智慧：誰是臥底</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.6.0/dist/confetti.browser.min.js"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@500;700;900&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --primary-green: #166534;
+            --soft-bg: #f0fdf4;
+        }
+        body {
+            font-family: 'Noto+Sans+TC', sans-serif;
+            background-color: var(--soft-bg);
+            color: var(--primary-green);
+            touch-action: manipulation;
+            user-select: none;
+            -webkit-tap-highlight-color: transparent;
+            min-height: 100vh;
+            /* 適應手機安全區域 */
+            padding-bottom: env(safe-area-inset-bottom);
+        }
+        /* 優化卡片翻轉動畫 */
+        .card-inner {
+            transition: transform 0.6s cubic-bezier(0.34, 1.56, 0.64, 1);
+            transform-style: preserve-3d;
+        }
+        .card-inner.is-flipped {
+            transform: rotateY(180deg);
+        }
+        .card-face {
+            backface-visibility: hidden;
+            border-radius: 2.5rem;
+        }
+        .card-back {
+            transform: rotateY(180deg);
+        }
+        /* 電腦端 Hover 與 手機端 Active 優化 */
+        .btn-active {
+            transition: all 0.2s ease;
+        }
+        @media (hover: hover) {
+            .btn-active:hover {
+                transform: translateY(-2px);
+                filter: brightness(1.1);
+                box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.1);
+            }
+        }
+        .btn-active:active {
+            transform: scale(0.95);
+            filter: brightness(0.9);
+        }
+        /* 模式切換樣式 */
+        .mode-selected {
+            background-color: #16a34a !important;
+            color: white !important;
+            border-color: #15803d !important;
+            box-shadow: inset 0 2px 4px rgba(0,0,0,0.1);
+        }
+        /* 列表捲軸美化 */
+        .custom-scroll::-webkit-scrollbar { width: 6px; }
+        .custom-scroll::-webkit-scrollbar-track { background: transparent; }
+        .custom-scroll::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 10px; }
+        
+        .designer-tag {
+            position: fixed;
+            bottom: 12px;
+            right: 15px;
+            font-size: 11px;
+            color: var(--primary-green);
+            opacity: 0.5;
+            pointer-events: none;
+            font-weight: bold;
+            z-index: 1000;
+        }
+    </style>
+</head>
+<body class="flex flex-col items-center p-3 sm:p-6 md:p-10">
+
+    <header class="w-full max-w-2xl text-center mb-6 sm:mb-10">
+        <h1 class="text-3xl sm:text-5xl font-black text-green-700 tracking-wider mb-2">社區大智慧</h1>
+        <div class="inline-flex bg-orange-100 text-orange-700 px-5 py-1.5 rounded-full text-base sm:text-xl font-black border-2 border-orange-200 items-center gap-2">
+            <span class="w-2 h-2 bg-orange-500 rounded-full animate-ping"></span>
+            誰是臥底？
+        </div>
+    </header>
+
+    <main id="game-container" class="w-full max-w-2xl bg-white/90 backdrop-blur-sm p-5 sm:p-10 rounded-[3rem] border-4 border-green-200 shadow-2xl relative overflow-hidden">
+        
+        <!-- 1. 設定介面 -->
+        <div id="view-setup" class="space-y-8 sm:space-y-12">
+            <div class="text-center">
+                <p class="text-xl sm:text-2xl font-bold text-slate-600 mb-5">第一步：選擇遊戲模式</p>
+                <div class="grid grid-cols-2 gap-4">
+                    <button id="mode-players" onclick="setMode('players')" class="mode-selected p-5 rounded-3xl border-4 border-slate-200 bg-slate-50 text-slate-700 font-black text-lg sm:text-2xl transition-all btn-active">
+                        長輩互相猜
+                    </button>
+                    <button id="mode-audience" onclick="setMode('audience')" class="p-5 rounded-3xl border-4 border-slate-200 bg-slate-50 text-slate-700 font-black text-lg sm:text-2xl transition-all btn-active">
+                        全場觀眾猜
+                    </button>
+                </div>
+            </div>
+
+            <div class="text-center pt-8 border-t-2 border-slate-50">
+                <p class="text-lg sm:text-xl font-bold text-slate-600 mb-6 tracking-tight">第二步：上台挑戰人數</p>
+                <div class="flex items-center justify-center gap-6 sm:gap-12">
+                    <button onclick="changeVal('player-count', -1)" class="w-14 h-14 sm:w-20 sm:h-20 bg-white rounded-3xl text-3xl sm:text-5xl font-bold text-slate-400 border-4 border-slate-100 flex items-center justify-center btn-active shadow-sm">－</button>
+                    <div class="flex flex-col items-center">
+                        <span id="player-val" class="text-6xl sm:text-8xl font-black text-green-600 leading-none">5</span>
+                        <span class="text-xs sm:text-sm text-slate-400 font-bold mt-2">人上台</span>
+                    </div>
+                    <button onclick="changeVal('player-count', 1)" class="w-14 h-14 sm:w-20 sm:h-20 bg-white rounded-3xl text-3xl sm:text-5xl font-bold text-slate-400 border-4 border-slate-100 flex items-center justify-center btn-active shadow-sm">＋</button>
+                </div>
+            </div>
+
+            <div class="space-y-4 pt-4">
+                <button onclick="startGame()" class="w-full bg-gradient-to-r from-green-600 to-green-700 hover:from-green-500 hover:to-green-600 text-white font-black py-6 sm:py-8 rounded-[2.5rem] text-2xl sm:text-4xl shadow-xl transition-all btn-active">
+                    開始分配題目
+                </button>
+                <button onclick="openGuide()" class="w-full bg-white border-4 border-orange-200 text-orange-600 font-bold py-4 rounded-[2rem] text-lg sm:text-2xl transition-all btn-active flex items-center justify-center gap-2">
+                    📖 投影帶領教學
+                </button>
+            </div>
+        </div>
+
+        <!-- 2. 分配介面 -->
+        <div id="view-distribution" class="hidden space-y-6 sm:space-y-10 text-center animate-in fade-in duration-500">
+            <div id="dist-header">
+                <h2 class="text-2xl sm:text-4xl font-black text-slate-800 mb-2 underline decoration-green-400 decoration-8 underline-offset-8">請 <span id="current-player-num" class="text-green-600">1</span> 號長輩上前</h2>
+                <p class="text-lg sm:text-xl text-red-500 font-bold mt-4 animate-pulse">※ 其他人請轉頭或閉眼 ※</p>
+            </div>
+            
+            <div class="w-full h-72 sm:h-[450px] perspective-1000">
+                <div id="role-card" class="card-inner w-full h-full relative cursor-pointer" onclick="flipCard()">
+                    <div class="card-face absolute inset-0 bg-slate-900 border-[10px] border-slate-700 flex flex-col items-center justify-center p-6 sm:p-10 shadow-2xl">
+                        <div class="w-20 h-20 sm:w-32 sm:h-32 bg-slate-800 rounded-full flex items-center justify-center mb-8">
+                            <svg xmlns="http://www.w3.org/2000/svg" class="w-12 h-12 sm:w-20 sm:h-20 text-slate-500" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z" /></svg>
+                        </div>
+                        <span class="text-white text-3xl sm:text-5xl font-black tracking-widest">點一下看題目</span>
+                    </div>
+                    <div class="card-face card-back absolute inset-0 bg-gradient-to-br from-green-600 to-green-800 border-[10px] border-white flex flex-col items-center justify-center p-6 sm:p-10 shadow-2xl">
+                        <span class="text-green-100 text-xl sm:text-3xl font-bold mb-6">您的題目是：</span>
+                        <div id="secret-word" class="text-5xl sm:text-8xl font-black text-white tracking-[0.3em] mb-10 drop-shadow-lg">???</div>
+                        <div class="bg-white/20 px-6 sm:px-10 py-3 rounded-full text-white text-lg sm:text-2xl border-2 border-white/40 backdrop-blur-md font-bold">記住後點回隱藏</div>
+                    </div>
+                </div>
+            </div>
+
+            <button id="next-player-btn" onclick="nextPlayer()" class="invisible w-full bg-orange-500 text-white font-black py-5 sm:py-8 rounded-3xl text-2xl sm:text-4xl btn-active shadow-lg">
+                換下一位長輩
+            </button>
+        </div>
+
+        <!-- 3. 觀眾揭曉介面 -->
+        <div id="view-audience-reveal" class="hidden space-y-8 text-center py-4">
+            <div class="bg-yellow-50 border-4 border-yellow-200 p-6 rounded-[2.5rem] shadow-inner">
+                <h2 class="text-3xl sm:text-4xl font-black text-yellow-800 mb-3">觀眾掌握真相！</h2>
+                <p class="text-xl sm:text-2xl text-yellow-600 font-bold leading-relaxed">請台上玩家「閉上眼睛」<br>讓全場觀眾看誰是臥底！</p>
+            </div>
+            <div id="audience-list" class="grid gap-4 max-h-80 overflow-y-auto custom-scroll p-2"></div>
+            <button onclick="enterGameplay()" class="w-full bg-green-600 text-white font-black py-6 sm:py-8 rounded-[2.5rem] text-2xl sm:text-4xl shadow-xl btn-active mt-6">
+                關閉提示，比賽開始！
+            </button>
+        </div>
+
+        <!-- 4. 遊戲進行介面 -->
+        <div id="view-gameplay" class="hidden space-y-6 sm:space-y-10 animate-in slide-in-from-bottom duration-700">
+            <div class="flex justify-between items-center bg-slate-50 p-5 sm:p-8 rounded-[2.5rem] border-2 border-slate-100 shadow-inner">
+                <div class="flex flex-col">
+                    <span id="game-mode-tag" class="text-xs sm:text-sm text-white bg-green-700 px-3 py-1 rounded-lg font-bold uppercase tracking-wider w-fit mb-2">玩家互相猜</span>
+                    <span class="text-xl sm:text-3xl font-black text-slate-700">對決進行中</span>
+                </div>
+                <div class="flex flex-col items-end">
+                    <span id="timer-display" class="text-4xl sm:text-6xl font-mono font-black text-red-500 tracking-tighter">00:00</span>
+                </div>
+            </div>
+
+            <div class="bg-blue-50 border-4 border-blue-100 p-6 sm:p-10 rounded-[2.5rem] text-center relative group">
+                <div class="absolute -top-1 -left-1 w-10 h-10 border-t-8 border-l-8 border-blue-400 rounded-tl-3xl"></div>
+                <p class="text-blue-700 text-lg sm:text-2xl font-black mb-4 tracking-widest uppercase">本輪挑戰動作</p>
+                <p id="chaos-instruction" class="text-3xl sm:text-5xl font-black text-blue-900 leading-tight mb-8">說話前先拍手三下</p>
+                <button onclick="newChaos()" class="bg-white text-blue-600 border-2 border-blue-200 px-8 py-3 rounded-full font-black text-lg sm:text-2xl btn-active shadow-sm hover:bg-blue-100 transition-colors">🎲 換一個動作</button>
+            </div>
+
+            <div id="players-list" class="grid grid-cols-2 md:grid-cols-3 gap-4 sm:gap-6"></div>
+
+            <div id="audience-hint-wrapper" class="flex justify-center pt-4">
+                <button onclick="toggleAudienceHint()" id="audience-hint-btn" class="text-base sm:text-xl bg-orange-50 text-orange-700 px-8 py-3 rounded-2xl font-black border-2 border-orange-200 btn-active shadow-sm">
+                    🎭 觀眾提示 (上帝視角)
+                </button>
+            </div>
+            
+            <div id="audience-hint" class="hidden bg-slate-800 text-white p-6 rounded-[2.5rem] border-4 border-slate-700">
+                <p id="hint-title" class="font-bold text-orange-400 mb-4 tracking-widest text-center text-lg">【 觀眾席專用：誰是臥底 】</p>
+                <div id="hint-content" class="flex flex-wrap justify-center gap-4"></div>
+            </div>
+
+            <div class="flex flex-col sm:flex-row gap-5 pt-6">
+                <button onclick="toggleTimer()" id="timer-btn" class="flex-[2] bg-green-600 text-white font-black py-5 sm:py-8 rounded-[2rem] text-2xl sm:text-4xl shadow-xl btn-active">
+                    開始計時
+                </button>
+                <button onclick="resetGame()" class="flex-1 bg-slate-100 text-slate-400 font-bold py-5 sm:py-8 rounded-[2rem] border-4 border-slate-200 text-xl sm:text-3xl btn-active">
+                    重設
+                </button>
+            </div>
+        </div>
+
+        <!-- 5. 結算介面 -->
+        <div id="view-result" class="hidden text-center space-y-10 py-12 animate-in zoom-in duration-500">
+            <div id="result-icon" class="text-[10rem] sm:text-[12rem] drop-shadow-2xl">🏆</div>
+            <div>
+                <h2 id="result-title" class="text-5xl sm:text-7xl font-black text-slate-800 mb-6 tracking-tighter">平民勝利！</h2>
+                <p id="result-msg" class="text-2xl sm:text-4xl text-slate-500 font-bold leading-relaxed px-4"></p>
+            </div>
+            <div id="final-roles" class="bg-orange-50 rounded-[3rem] p-8 text-left space-y-4 max-h-96 overflow-y-auto custom-scroll border-4 border-orange-100 shadow-inner mx-2"></div>
+            <button onclick="location.reload()" class="w-full bg-green-600 text-white font-black py-6 sm:py-10 rounded-[3rem] text-3xl sm:text-5xl shadow-2xl btn-active">
+                再玩一場
+            </button>
+        </div>
+    </main>
+
+    <!-- 彈窗：揭曉身分 -->
+    <div id="modal-reveal" class="fixed inset-0 bg-slate-900/95 backdrop-blur-xl z-[200] hidden flex items-center justify-center p-6 text-center">
+        <div class="bg-white w-full max-w-sm sm:max-w-md rounded-[4rem] p-10 sm:p-16 shadow-2xl border-[12px] border-green-500 transform transition-all scale-100">
+            <h3 id="reveal-player-name" class="text-3xl sm:text-5xl font-black text-slate-800 mb-10 tracking-tight">1 號長輩的身分</h3>
+            <div id="reveal-role-tag" class="inline-block px-14 py-8 rounded-[2.5rem] text-5xl sm:text-8xl font-black mb-12 text-white shadow-2xl">???</div>
+            <button onclick="closeReveal()" class="w-full bg-slate-800 text-white py-5 sm:py-8 rounded-[2rem] text-2xl sm:text-4xl font-black btn-active">大家看好了</button>
+        </div>
+    </div>
+
+    <!-- 彈窗：玩法攻略 -->
+    <div id="modal-guide" class="fixed inset-0 bg-slate-900/80 backdrop-blur-md z-[210] hidden flex items-center justify-center p-4 sm:p-8">
+        <div class="bg-white w-full max-w-2xl max-h-[90vh] rounded-[3rem] p-8 sm:p-12 shadow-2xl overflow-y-auto custom-scroll border-8 border-orange-100 relative">
+            <button onclick="closeGuide()" class="absolute top-6 right-6 text-slate-300 hover:text-slate-600 transition-colors">
+                <svg xmlns="http://www.w3.org/2000/svg" class="h-10 w-10" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="3" d="M6 18L18 6M6 6l12 12" /></svg>
+            </button>
+            <h2 class="text-4xl sm:text-5xl font-black text-orange-600 mb-10 text-center tracking-tight">帶領教學手冊</h2>
+            <div class="space-y-10 text-slate-700 text-lg sm:text-2xl">
+                <section>
+                    <h3 class="font-black text-slate-800 mb-4 border-l-[12px] border-green-500 pl-5">全場觀眾猜 (最熱鬧)</h3>
+                    <p class="leading-relaxed opacity-80">專為投影大螢幕設計。<b>系統會自動隱藏真相</b>，讓台下觀眾化身偵探，聽台上長輩描述後一起投票！</p>
+                </section>
+                <section>
+                    <h3 class="font-black text-slate-800 mb-4 border-l-[12px] border-green-500 pl-5">長輩互相猜 (最刺激)</h3>
+                    <p class="leading-relaxed opacity-80">經典玩法。分配完後會有<b>「觀眾揭曉時間」</b>，請挑戰者閉眼，讓台下觀眾掌握上帝視角，看戲更精彩！</p>
+                </section>
+                <div class="bg-orange-50 p-8 rounded-[2.5rem] border-4 border-orange-100 shadow-sm">
+                    <p class="font-black text-orange-700 text-2xl mb-4 underline decoration-4 underline-offset-4 italic">💡 職能治療師的小撇步</p>
+                    <ul class="space-y-4 text-base sm:text-xl font-medium list-none">
+                        <li class="flex gap-3">✅ <span class="opacity-80">鼓勵長輩動作加大，增加身體活動量。</span></li>
+                        <li class="flex gap-3">✅ <span class="opacity-80">投票前引導台下觀眾給予熱烈掌聲。</span></li>
+                        <li class="flex gap-3">✅ <span class="opacity-80">讓長輩用大聲公或麥克風描述更具威嚴感。</span></li>
+                    </ul>
+                </div>
+            </div>
+            <button onclick="closeGuide()" class="w-full mt-10 bg-orange-600 text-white py-6 rounded-[2rem] text-2xl sm:text-4xl font-black shadow-lg btn-active">準備好開場了！</button>
+        </div>
+    </div>
+
+    <div class="designer-tag">
+        設計者：愛迪樂 鍾孟修 職能治療師
+    </div>
+
+    <script>
+        const wordPairs = [
+            ["高麗菜", "大白菜"], ["豆漿", "米漿"], ["腳踏車", "三輪車"],
+            ["電風扇", "冷氣機"], ["雨傘", "雨衣"], ["公園", "菜市場"],
+            ["筷子", "湯勺"], ["電視機", "收音機"], ["太陽", "月亮"],
+            ["洗衣粉", "洗潔精"], ["紅豆餅", "雞蛋糕"], ["老花眼鏡", "太陽眼鏡"],
+            ["火車", "公車"], ["香蕉", "大蕉"], ["蘋果", "水梨"],
+            ["報紙", "雜誌"], ["拖鞋", "布鞋"], ["熱水瓶", "保溫杯"],
+            ["西瓜", "哈密瓜"], ["牙膏", "洗面乳"], ["羽毛球", "網球"]
+        ];
+
+        const chaosInstructions = [
+            "說話前先「拍手三下」。",
+            "每句話後面都要加「謝謝大家」。",
+            "描述時雙手要「放在膝蓋上」。",
+            "說話聲音要「變得很大聲」。",
+            "說話前要先「點點頭」。",
+            "描述時手要「摸著耳朵」。",
+            "說話時要一直「笑瞇瞇」的。",
+            "每句話開頭都要說「我跟你說喔...」。",
+            "說話前先用雙手「比個大愛心」。",
+            "描述時身體要「左右輕輕搖晃」。"
+        ];
+
+        let state = {
+            players: [],
+            currentPlayerIndex: 0,
+            isFlipped: false,
+            timer: null,
+            seconds: 0,
+            timerRunning: false,
+            config: { players: 5, spies: 1, mode: 'players' },
+            pendingOutId: null
+        };
+
+        function setMode(m) {
+            state.config.mode = m;
+            document.getElementById('mode-players').className = m === 'players' ? 'mode-selected p-5 rounded-3xl border-4 font-black text-lg sm:text-2xl transition-all btn-active' : 'p-5 rounded-3xl border-4 border-slate-200 bg-slate-50 text-slate-700 font-black text-lg sm:text-2xl transition-all btn-active';
+            document.getElementById('mode-audience').className = m === 'audience' ? 'mode-selected p-5 rounded-3xl border-4 font-black text-lg sm:text-2xl transition-all btn-active' : 'p-5 rounded-3xl border-4 border-slate-200 bg-slate-50 text-slate-700 font-black text-lg sm:text-2xl transition-all btn-active';
+            document.getElementById('game-mode-tag').innerText = m === 'players' ? '長輩互相猜' : '全場觀眾猜';
+            document.getElementById('audience-hint-btn').innerText = m === 'players' ? '🎭 顯示觀眾提示 (上帝視角)' : '㊙️ 顯示正確答案 (帶領者專用)';
+        }
+
+        function changeVal(type, delta) {
+            const valEl = document.getElementById('player-val');
+            let current = parseInt(valEl.innerText);
+            let next = current + delta;
+            if (next >= 4 && next <= 12) {
+                valEl.innerText = next;
+                state.config.players = next;
+            }
+        }
+
+        function startGame() {
+            const count = state.config.players;
+            const spies = Math.max(1, Math.floor(count / 4));
+            state.config.spies = spies;
+            const pair = wordPairs[Math.floor(Math.random() * wordPairs.length)];
+            const isReverse = Math.random() > 0.5;
+            const normalWord = isReverse ? pair[1] : pair[0];
+            const spyWord = isReverse ? pair[0] : pair[1];
+            let roles = new Array(count).fill('normal');
+            let spyIndices = [];
+            while(spyIndices.length < spies) {
+                let r = Math.floor(Math.random() * count);
+                if(!spyIndices.includes(r)) spyIndices.push(r);
+            }
+            spyIndices.forEach(idx => roles[idx] = 'spy');
+            state.players = roles.map((r, i) => ({
+                id: i + 1,
+                role: r,
+                word: r === 'spy' ? spyWord : normalWord,
+                isOut: false
+            }));
+            document.getElementById('view-setup').classList.add('hidden');
+            document.getElementById('view-distribution').classList.remove('hidden');
+            state.currentPlayerIndex = 0;
+            updateDistributionUI();
+        }
+
+        function flipCard() {
+            state.isFlipped = !state.isFlipped;
+            const card = document.getElementById('role-card');
+            const btn = document.getElementById('next-player-btn');
+            if (state.isFlipped) {
+                card.classList.add('is-flipped');
+                btn.classList.remove('invisible');
+            } else {
+                card.classList.remove('is-flipped');
+            }
+        }
+
+        function updateDistributionUI() {
+            state.isFlipped = false;
+            document.getElementById('role-card').classList.remove('is-flipped');
+            document.getElementById('next-player-btn').classList.add('invisible');
+            document.getElementById('current-player-num').innerText = state.currentPlayerIndex + 1;
+            document.getElementById('secret-word').innerText = state.players[state.currentPlayerIndex].word;
+        }
+
+        function nextPlayer() {
+            state.currentPlayerIndex++;
+            if (state.currentPlayerIndex < state.players.length) {
+                updateDistributionUI();
+            } else {
+                if (state.config.mode === 'audience') {
+                    enterGameplay();
+                } else {
+                    showAudienceReveal();
+                }
+            }
+        }
+
+        function showAudienceReveal() {
+            document.getElementById('view-distribution').classList.add('hidden');
+            document.getElementById('view-audience-reveal').classList.remove('hidden');
+            const list = document.getElementById('audience-list');
+            list.innerHTML = state.players.map(p => `
+                <div class="flex justify-between items-center bg-white p-5 rounded-[2rem] border-4 ${p.role === 'spy' ? 'border-orange-400' : 'border-green-100'} shadow-md">
+                    <span class="text-2xl sm:text-3xl font-black text-slate-700">${p.id} 號長輩</span>
+                    <span class="text-2xl sm:text-3xl font-black ${p.role === 'spy' ? 'text-orange-500' : 'text-green-500'}">${p.role === 'spy' ? '【 臥底 】' : '平民'}</span>
+                </div>
+            `).join('');
+        }
+
+        function enterGameplay() {
+            document.getElementById('view-distribution').classList.add('hidden');
+            document.getElementById('view-audience-reveal').classList.add('hidden');
+            document.getElementById('view-gameplay').classList.remove('hidden');
+            newChaos();
+            renderPlayers();
+            document.getElementById('hint-title').innerText = state.config.mode === 'players' ? '【 觀眾席專用：臥底是誰？ 】' : '【 帶領者專用：正確答案 】';
+            document.getElementById('hint-content').innerHTML = state.players.map(p => 
+                `<div class="bg-slate-700 px-6 py-2 rounded-2xl text-base sm:text-lg">
+                    <span class="font-bold text-slate-300 mr-2">${p.id}號:</span>
+                    <span class="${p.role === 'spy' ? 'text-orange-400 font-black underline' : 'text-white'}">${p.role === 'spy' ? '臥底' : '平民'}</span>
+                </div>`
+            ).join('');
+        }
+
+        function toggleAudienceHint() {
+            const el = document.getElementById('audience-hint');
+            el.classList.toggle('hidden');
+        }
+
+        function newChaos() {
+            const msg = chaosInstructions[Math.floor(Math.random() * chaosInstructions.length)];
+            document.getElementById('chaos-instruction').innerText = msg;
+        }
+
+        function renderPlayers() {
+            const list = document.getElementById('players-list');
+            list.innerHTML = '';
+            state.players.forEach(p => {
+                const btn = document.createElement('div');
+                btn.className = `p-6 sm:p-10 rounded-[2.5rem] border-4 text-center cursor-pointer relative transition-all duration-300 ${p.isOut ? 'bg-slate-50 border-slate-100 opacity-40 grayscale' : 'bg-white border-green-50 hover:border-green-500 shadow-md sm:shadow-xl'}`;
+                btn.innerHTML = `
+                    <div class="text-5xl sm:text-7xl font-black ${p.isOut ? 'text-slate-300' : 'text-green-600'}">${p.id}</div>
+                    <div class="text-lg sm:text-2xl font-bold text-slate-400 mt-3">${p.isOut ? '已淘汰' : '挑戰中'}</div>
+                `;
+                if (!p.isOut) btn.onclick = () => requestOut(p.id);
+                list.appendChild(btn);
+            });
+        }
+
+        function requestOut(id) {
+            const p = state.players.find(x => x.id === id);
+            document.getElementById('reveal-player-name').innerText = `${p.id} 號長輩的身分...`;
+            const tag = document.getElementById('reveal-role-tag');
+            if (p.role === 'spy') {
+                tag.innerText = "臥底";
+                tag.style.backgroundColor = "#ef4444";
+                tag.classList.add('animate-bounce');
+            } else {
+                tag.innerText = "平民";
+                tag.style.backgroundColor = "#22c55e";
+                tag.classList.remove('animate-bounce');
+            }
+            state.pendingOutId = id;
+            document.getElementById('modal-reveal').classList.remove('hidden');
+        }
+
+        function closeReveal() {
+            const p = state.players.find(x => x.id === state.pendingOutId);
+            p.isOut = true;
+            document.getElementById('modal-reveal').classList.add('hidden');
+            renderPlayers();
+            checkGameStatus();
+        }
+
+        function checkGameStatus() {
+            const alive = state.players.filter(p => !p.isOut);
+            const spies = alive.filter(p => p.role === 'spy');
+            const normals = alive.filter(p => p.role === 'normal');
+            const winTitle = state.config.mode === 'players' ? "平民大獲全勝！" : "偵探觀眾勝利！";
+            const loseTitle = state.config.mode === 'players' ? "臥底大獲全勝！" : "臥底演技驚人！";
+            if (spies.length === 0) {
+                endGame(winTitle, "長輩們團結一致，成功揪出了深藏不露的臥底！");
+            } else if (spies.length >= normals.length) {
+                endGame(loseTitle, "臥底完美融入了長輩團體，大家都沒發現呢！");
+            }
+        }
+
+        function endGame(title, msg) {
+            clearInterval(state.timer);
+            document.getElementById('view-gameplay').classList.add('hidden');
+            document.getElementById('view-result').classList.remove('hidden');
+            document.getElementById('result-title').innerText = title;
+            document.getElementById('result-msg').innerHTML = msg;
+            if(title.includes("全勝") || title.includes("偵探")) {
+                document.getElementById('result-icon').innerText = "🏆";
+                confetti({ particleCount: 400, spread: 120, origin: { y: 0.6 } });
+            } else {
+                document.getElementById('result-icon').innerText = "🕵️";
+            }
+            const rolesDiv = document.getElementById('final-roles');
+            rolesDiv.innerHTML = state.players.map(p => `
+                <div class="flex justify-between items-center text-xl sm:text-3xl py-5 border-b border-orange-100">
+                    <span class="font-bold ${p.role === 'spy' ? 'text-red-500' : 'text-green-600'}">${p.id} 號 [${p.role === 'spy' ? '臥底' : '平民'}]</span>
+                    <span class="font-black text-slate-800">${p.word}</span>
+                </div>
+            `).join('');
+        }
+
+        function toggleTimer() {
+            const btn = document.getElementById('timer-btn');
+            if (state.timerRunning) {
+                clearInterval(state.timer);
+                btn.innerText = "繼續討論";
+                btn.classList.replace('bg-slate-500', 'bg-green-600');
+            } else {
+                state.timer = setInterval(() => {
+                    state.seconds++;
+                    const m = Math.floor(state.seconds / 60).toString().padStart(2, '0');
+                    const s = (state.seconds % 60).toString().padStart(2, '0');
+                    document.getElementById('timer-display').innerText = `${m}:${s}`;
+                }, 1000);
+                btn.innerText = "暫停時間";
+                btn.classList.replace('bg-green-600', 'bg-slate-500');
+            }
+            state.timerRunning = !state.timerRunning;
+        }
+
+        function openGuide() { document.getElementById('modal-guide').classList.remove('hidden'); }
+        function closeGuide() { document.getElementById('modal-guide').classList.add('hidden'); }
+        function resetGame() { location.reload(); }
+    </script>
+</body>
+</html>
